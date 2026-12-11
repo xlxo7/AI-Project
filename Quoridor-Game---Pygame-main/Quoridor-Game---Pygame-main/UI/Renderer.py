@@ -31,21 +31,21 @@ class Renderer:
         x = OFFSET_X + SQUARE_SIZE * col
         y = OFFSET_Y + SQUARE_SIZE * row
 
-        # Two parallel stripes flanking the blocked edge: the pair reads as a
-        # single wall while both stripes stay centred on the same gridline, so
-        # the painted band never reaches into a neighbouring cell.
-        stripe = max(3, WALL_THICKNESS // 2 - 1)
-        gap = 2
+        # One solid bar centred on the blocked edge. It spans the shared edge of
+        # the two cells it separates, so it touches the side of both squares
+        # while staying entirely on the gridline between them.
         if orientation.lower() == 'h':
             width = WALL_LENGTH * SQUARE_SIZE
+            height = WALL_THICKNESS
             center = OFFSET_Y + (row + 1) * SQUARE_SIZE
-            pygame.draw.rect(self.window, color, pygame.Rect(x, center - stripe - gap // 2, width, stripe))
-            pygame.draw.rect(self.window, color, pygame.Rect(x, center + gap // 2, width, stripe))
+            rect = pygame.Rect(x, center - height // 2, width, height)
         else:
+            width = WALL_THICKNESS
             height = WALL_LENGTH * SQUARE_SIZE
             center = OFFSET_X + (col + 1) * SQUARE_SIZE
-            pygame.draw.rect(self.window, color, pygame.Rect(center - stripe - gap // 2, y, stripe, height))
-            pygame.draw.rect(self.window, color, pygame.Rect(center + gap // 2, y, stripe, height))
+            rect = pygame.Rect(center - width // 2, y, width, height)
+
+        pygame.draw.rect(self.window, color, rect)
         
     def draw_walls(self, board):
         for wall in board.v_walls:
