@@ -67,7 +67,7 @@ def build():
 
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p.paragraph_format.space_before = Pt(24)
+    p.paragraph_format.space_before = Pt(14)
     r = p.add_run("ورقة تغطية مشروع دورتي")
     font(r, size=18, bold=True, color=NAVY)
 
@@ -79,7 +79,7 @@ def build():
 
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    p.paragraph_format.space_after = Pt(26)
+    p.paragraph_format.space_after = Pt(18)
     r = p.add_run("Fall Semester 2026–2027")
     font(r, size=11, color=GREY)
 
@@ -134,14 +134,14 @@ def build():
             font(r, size=10)
 
     p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(26)
+    p.paragraph_format.space_before = Pt(16)
     r = p.add_run("التاريخ:  ")
     font(r, size=10.5, bold=True, color=NAVY)
     r = p.add_run("11 / 12 / 2026")
     font(r, size=10.5)
 
     p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(30)
+    p.paragraph_format.space_before = Pt(22)
     r = p.add_run("ملاحظة: يجب طباعة هذه الورقة وإحضارها يوم المناقشة، مع إكمال بيانات أعضاء الفريق بدقة.")
     font(r, size=8.5, color=GREY)
 
