@@ -1,37 +1,37 @@
-# تجارب اللاعب الذكي
+# AI-vs-AI Experiments
 
-يحتوي هذا المجلد على أدوات تنفيذ تجارب AI-vs-AI ونتائجها الخام المستخدمة في إعداد التقرير.
+This folder contains the experiment driver and the raw results used to produce the quantitative sections of the project report.
 
-## تشغيل التجربة
+## Running an experiment
 
-مثال لمقارنة H1 و H2 و H3 عند عمق البحث الثاني، مع 6 بذور وتبديل ألوان اللاعبين في كل بذرة:
+Example: compare H1, H2 and H3 at search depth 2, with six seeds and a colour swap within each seed:
 
 ```bash
 cd Quoridor-Game---Pygame-main/experiments
 python run_experiments.py --mode heuristic --depth 2 --seeds 6
 ```
 
-ينتج الملف `results/heuristic_depth2.jsonl`؛ لكل سطر نتيجة لعبة واحدة.
+This writes `results/heuristic_depth2.jsonl`; each line records one completed game.
 
-مثال لتجربة تأثير العمق:
+Example: measure the effect of search depth:
 
 ```bash
 python run_experiments.py --mode depth --seeds 6 --max-moves 100 --initial-walls 2
 ```
 
-## طريقة التجربة
+## Protocol
 
-- تبدأ كل لعبة من الوضع القياسي ثم توضع جدران عشوائية قانونية (افتراضيًا جداران) قبل أول نقلة.
-- تستخدم كل لعبة بذرة عشوائية محددة، ولا يوجد عشوائية داخل البحث، لذلك يمكن إعادة إنتاج النتيجة.
-- يتبادل اللاعبان الألوان في كل بذرة لتقليل تأثير ميزة أول النقلة.
-- يوقف التشغيل عند الفوز أو عند بلوغ الحد الأقصى للحركات (100 افتراضيًا).
-- يظهر في كل سجل العمق، واسم الدالة لكل لاعب، ونتيجة اللعبة، وعدد الحركات، وعدد الجدران الموضوعة، وزمن اللعبة، ومتوسط زمن القرار.
+- Every game starts from the standard position and then receives a fixed number of random legal walls (two by default) before the first move.
+- Each game uses a specified random seed; there is no randomness inside the search, so a given seed reproduces the same game.
+- Within each seed the colours of the two players are swapped, which balances the advantage of moving first.
+- Play stops when a pawn reaches the goal row or when the move limit is reached (100 by default).
+- Each record stores the depth, the evaluation function used by each player, the game result, the number of moves, the number of walls placed, the game duration and the mean decision time.
 
-## النتائج
+## Results
 
-- `heuristic_depth2.jsonl`: مقارنة H1/H2/H3 عند العمق الثاني.
-- `depth_6games.jsonl`: تأثير العمق الأول والثاني على سلوك اللعب وزمن القرار.
+- `results/heuristic_depth2.jsonl` — H1/H2/H3 comparison at depth 2 (36 games).
+- `results/depth_6games.jsonl` — depth-1 versus depth-2 comparison (12 games).
 
-## قياس العقد
+## Measuring node counts
 
-لمقارنة عدد العقد بين Minimax و Alpha-Beta استُخدم عدّ محلي حول الدالة؛ لا يتم تخزينها في هذه الملفات. ويمكن إعادة القياس بيتلى من جملة `alpha_beta` أو `minimax` في بيئة تفاعلية.
+The Minimax-versus-Alpha-Beta node comparison in the report was obtained by wrapping the local counter around the recursive functions; those counts are not stored in the JSONL files. The measurement can be repeated interactively by instrumenting `alpha_beta` or `minimax` in a notebook-style session.

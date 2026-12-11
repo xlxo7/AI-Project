@@ -1,383 +1,376 @@
-## الملخص التنفيذي
+## Executive Summary
 
-يوضح هذا التقرير تصميم وتنفيذ لاعب كوريدور ذكي باللغة Python، يعتمد على خوارزميَي Minimax و Alpha-Beta Pruning مع دالة تقييم تجمع بين بحث أقصر مسار لحركة اللاعب والحركة، ومعايرة موارد الجدران وحرية الحركة. يتضمن النظام واجهة رسومية مبنية على Pygame تسمح باللعب ضد الذكاء الاصطناعي أو بين لاعبين، مع إظهار الحركات القانونية ومعاينة الجدران قبل وضعها، وكشف الفائز.
+This report documents the design and implementation of an intelligent Quoridor player written in Python. The agent combines the Minimax algorithm with Alpha-Beta pruning and an evaluation function that blends a shortest-path search for both pawns with a correction for remaining wall resources. The system ships with a Pygame graphical interface that supports playing against the computer or between two human players, highlights legal moves, previews walls before they are placed, and detects the winner.
 
-جرى التحقق من صحة قواعد اللعبة عبر مجموعة اختبارات، ثم أجريت تجارب AI-vs-AI على 36 لعبة بمستوى بحث ثابت، بالإضافة إلى مقارنة عدد العقد المفحوضة بين Minimax و Alpha-Beta. أظهرت النتائج أن البحث في المستوى الثاني يغيّر سلوك اللاعب بشكل واضح (استخدام الجدران)، وأن Alpha-Beta يقلل عدد العقد بشكل كبير عند نقل نافذة البحث إلى جذر الشجرة. كما أظهرت مقارنة ثلاثة دوال تقييم أن دالة "أقصر مسار + حرية الحركة" تحقق نتائج طفيفة التفوق، مع اختلافات ضمن هامش الخطأ التجريبي.
-
----
-
-
-## 1. مقدمة ونظرة عامة على المشروع
-
-### 1.1 فكرة المشروع والمشكلة
-
-كوريدور (Quoridor) لعبة استراتيجية مجردة للجانبين تُلعب على لوحة مربعة 9×9. يتحكم كل لاعب بمهرز (pawn) يبدأ من وسط أحد الحواجز، ويهدف إلى الوصول إلى أي مربع في الصف المقابل. يتبادل اللاعبان الدور، وفي كل نقلة يمكنه إما تحريك مهرزه مربعًا واحدًا بشكل عمودي أو أفقي، أو وضع جدار (wall) يمتد عبر حافتين متجاورتين، ويعذر على اللاعب أن يستخدم الجدار نفسه لقطع طريقه. يبدأ كل لاعب بعشرة جدران، والهدف هو الوصول إلى صف الفوز قبل الخصم.
-
-تتكمن صعوبة اللعبة في طبيعتها المزدوجة: فالمهرز يحتاج إلى مسار قصير، بينما يمكن للاعب تغيير هندسة الميدان بوضع الجدران. عدد الحركات المتاحة في مرحلة مبكرة يبلغ حوالي 131 حركة في البداية (ثلاث حركات مهرز و128 موقعًا لجدارًا)، وهو رقم أكبر من عدد الحركات في الشطرنج في المراحل المتوسطة. وبالتالي لا يمكن بحث الشجرة الكاملة، ويجب الاعتماد على بحث محدود بالعمق مع دالة تقييم تقدر ميزة اللاعب.
-
-### 1.2 الهدف من المشروع وأهميته
-
-يهدف المشروع إلى تنفيذ لاعب قوي بما فيه الكفاية للاستخدام التفاعلي، وليس فقط إلى كتابة خوارزمية نظرية. لتحقيق ذلك، اشترطت التعليمات الإجابة عن الأسئلة العملية التالية:
-
-1. كيفية تمثيل حالة اللعبة بحيث يمكن توليد الحركات القانونية بكفاءة.
-2. كيفية تطبيق Minimax على مسألتين مختلفتين تمامًا: حركة المهرز ووضع الجدار.
-3. كيفية تصميم دالة تقييم لا تعتمد على عدّ قطع فقط، بل تستعمل بحث أقصر مسار لكلا اللاعبين.
-4. كيفية ضمان أن أي جدار لا يؤدي إلى قطع الطريق على لاعب، أي تطبيق صارم لقاعدة "لا الإحباس".
-5. كيفية عرض اللعبة وجعل القرارات واضحة للمستخدم.
-
-تعتبر اللعبة بيئة مناسبة للتعلم التطبيقي لأن قواعدها بسيطة نسبيًا، بينما يظهر فيها التعامل مع حالات حدية مثل القفز، والحركة المائلة، والتقييم غير المكتمل للشجرة.
-
-### 1.3 الوظائف الأساسية
-
-يتضمن النظام التالي:
-
-- شاشة بداية تتيح اختيار وضع اللعب (ضد الحاسوب أو لاعبان)، إدخال الأسماء، واختيار لون المهرز.
-- لوحة تفاعلية بإبراز الحركات القانونية للحركة الحالية.
-- معاينة الجدار عند التمرير فوق فجوة: ألوان مختلفة للإشارة إلى الجدار القانوني أو غير القانوني.
-- تشغيل الذكاء الاصطناعي تلقائيًا عند دوره، مع دعم مستوى بحث قابل للضبط في الكود (`depth`).
-- شاشة فوز مع زر إعادة اللعبة.
-- تنفيذ كامل لقواعد القفز والحركة المائلة والتحقق من عدم إحباس أي مهرز.
-
-### 1.4 تطبيقات مشابهة
-
-توجد عدة تطبيقات وتطبيقات ويب لكوريدور، منها:
-
-- منصات اللعب عبر الإنترنت مثل Board Game Arena و Quoridor.com، التي توفّران لعبة متعددة اللاعبين وحوسبة بسيطة.
-- عملاء أبحاثية مثل عميل Mertens (2006) وعميل Glendenning (2002)، اللذين استخدما Minimax محدود العمق مع دوال تقييم خطية.
-- عملاء مبنية على MCTS مثل دراسة Respall ومعاونيه (2018)، التي تتخذ قراراتها من عينات محاكاة بدلًا من بحث شامل.
-
-يختلف مشروعنا عن هذه التطبيقات بأنه يركّز على تنفيذ مرجعي وشفاف بالقواعد، مع مقارنة صريحة بين دوال تقييم مختلفة، وإبقاء تعقيد الحساب منخفضًا بما يسمح بلعب تفاعلي دون خوادم.
+Correctness of the game rules was verified with a unit-test suite, after which AI-versus-AI experiments were run at a fixed search depth: 36 games for the heuristic comparison, plus a separate experiment measuring the effect of search depth. The results show that searching two plies changes player behaviour in a visible way (the agent starts placing walls), and that Alpha-Beta pruning reduces the number of examined nodes dramatically once the search window is carried to the root of the tree. The comparison of three evaluation functions found a small advantage for "shortest path + mobility", a difference that lies within the experimental margin given the sample size.
 
 ---
 
-## 2. مراجعة الأدبيات
+## 1. Introduction and Project Overview
 
-### 2.1 أسس Minimax و Alpha-Beta
+### 1.1 Project Idea and Problem Statement
 
-يعود فكرة اختيار الحركة إلى افتراض أن الخصم يلعب بشكل أمثل ضمن نموذج اللعبة. يبدأ Minimax من الحالة الحالية، وينشئ شجرة الحركات المتاحة، ويقيم أوراق الشجرة بدالة تقييم، ثم يعكس القيم صعودًا: في عقد اللاعب تُحسب القيمة القصوى، وفي عقد الخصم القيمة الدنيا. في العقد الطرفية، تُستخدم قيمة تقييم تقريبية لأن الشجرة لا يمكن تفتيشها بالكامل.
+Quoridor is an abstract two-player strategy game played on a 9×9 square board. Each player controls a pawn that starts in the centre of one edge and aims to reach any square of the opposite row. Players alternate turns; on each turn a player may either move their pawn one square orthogonally or place a wall spanning the shared edge of two adjacent cells. A player may not use the opponent's wall to cut off their own pawn. Each player begins with ten walls, and the goal is to reach the goal row before the opponent.
 
-Alpha-Beta هو تحسين لـ Minimax لا يغير القيمة الناتجة، بل يقلل العقد المفتش عنها. عند عقد MAX، إذا تجاوزت قيمة بديل عن alpha الحالي، يمكن قطع باقي الفروع؛ وعند عقد MIN، إذا انخفضت القيمة عن beta، فلا حاجة للانتقال إلى باقي الأبناء. كلما تبنت الحركات المحسنة مبكرًا، زادت فرص القطع. ويُعرف التحليل التقليدي أن الحد الأفضل لتعقيد Alpha-Beta هو \(O(b^{d/2})\) مقابل \(O(b^d)\) في Minimax، بينما يعتمد الواقع على ترتيب الحركات.
+The difficulty of the game is twofold. The pawn needs a short route, while a player can reshape the geometry of the board by placing walls. The number of available actions early in the game is roughly 131 (three pawn moves and 128 wall positions), which is larger than the number of legal moves in middlegame chess; a complete search is therefore infeasible, and the design must rely on depth-limited search with an evaluation function that estimates each player's advantage.
 
-### 2.2 عملاء كوريدور في الأدبيات
+### 1.2 Objectives and Significance
 
-**Mertens (2006)**، في رسالة بعنوان "A Quoridor-playing Agent"، طبق Minimax بعمق ثابت (عادة 2) مع Alpha-Beta، واستخدم Breadth-First Search للتحقق من وجود طريق بعد وضع الجدار، كما اقترح عدة ميزات تقييم خطية. أجرى 100 لعبة لكل تجربة، ووصف النتائج بأنها "مستوى هايبات" بسبب ضحضان العمق، وهو ما يتوافق مع تجربتنا حيث أن العمق الثاني يغير السلوك لكنه لا يمثل بحثًا عميقًا.
+The project aims at a player that is strong enough to be genuinely useful in interactive play, not merely a theoretical implementation of search. The assignment therefore required answers to practical questions:
 
-**Glendenning (2002)** في الرسالة "Mastering Quoridor" استخدم Minimax مع Alpha-Beta، ثم حسّن أوزان دالة التقييم باستخدام خوارزمية وراثية، مع ميزات تشمل مسافة أقصر مسار ومسافة مانهاتان وعدد الجدران. يوضح العمل أهمية الوزن النسبي للميزات، وهو الموضوع الذي أعادناه في مقارنة H1 و H2 و H3.
+1. How should a game state be represented so that legal actions can be generated efficiently?
+2. How should Minimax be applied to two very different kinds of action: pawn moves and wall placements?
+3. How should an evaluation function be designed so that it relies on a shortest-path search rather than on counting cuts alone?
+4. How can the system guarantee that no wall ever cuts off a player's route to the goal row (a strict "no trapping" rule)?
+5. How should the game be presented so that decisions remain legible to the user?
 
-**Eizagirre (2018)** في تقرير "Quoridor, a board game AI" ناقش Minimax و Alpha-Beta مع بحث A* لحساب المسافة الأقصر، واعتبر أن فرق المسارات مقياسًا مركزيًا مع معاملة موارد الجدران. هو مقارب لتصميمنا الأساسي، لكنه لا يقدم مقارنة منفصلة بين دوال تقييم متعددة.
+The game is a suitable setting for applied study because its rules are relatively simple, yet it exhibits edge cases such as jumps, diagonal sidesteps, and incomplete search horizons.
 
-**Respall و Brown و Aslam (2018)** في دراسة "Monte Carlo Tree Search for Quoridor" قارنوا MCTS بعملاء قائمة على البحث الشعاعي. ورغم أن MCTS أداة قوية للألعاب ذات التفرع الكبير، فإن تركيز هذا المشروع على Minimax و Alpha-Beta يجعل المقارنة مع MCTS خارج نطاق التنفيذ، ويمكن ذكرها كاتجاه مستقبلي.
+### 1.3 Core Features
 
-### 2.3 بحث أقصر المسار
+The implemented system provides:
 
-لأن لوحة كوريدور غير موزونة ثقلًا، فإن مسافة أقصر المسار هي مقياس مباشر لقرب الفوز. استخدمت الأعمال السابقة BFS أو A*؛ وبما أن كل خطوة تكلفة واحدة، فإن BFS كافٍ وأكثر بساطة. اختير BFS مع إعادة بناء المسار (path reconstruction) ليساهم لاحقًا في تحسين فحص قاعدة عدم الإحباس، دون الحاجة إلى هيوريستيك أدق مثل Manhattan، الذي لا يراعي الجدران.
+- A start screen offering two modes (versus computer or two players), name fields, and a pawn-colour choice.
+- An interactive board that highlights the legal moves for the side to move.
+- A wall preview: hovering over a gap colours it green when the wall is legal and red when it is not.
+- Automatic AI play on the computer's turn, with a search depth configurable in the code (`depth`, default 2).
+- A winner screen with a restart button.
+- Full support for the jump rule, the diagonal sidestep fallback, and the no-trapping check.
 
-### 2.4 الفجوة التي يحاول المشروع سدها
+### 1.4 Related Applications
 
-تكمن المساهمة العملية في الجمع بين: (1) تطبيق صارم لقاعدة عدم الإحباس مع بحث مسار فعّال، (2) مقارنة منفصلة بين دالة تقييم تعتمد على المسار ودالة تقييم تضيف حرية الحركة، و(3) قياس تأثير نقل Alpha-Beta إلى جذر الشجرة بدلًا من إعادة تهيئة الحدود لكل حركة جذر.
+Several implementations and web services exist for Quoridor:
 
----
+- Online platforms such as Board Game Arena and Quoridor.com, which provide multiplayer play and lightweight computation.
+- Research agents such as the client by Mertens (2006) and the work by Glendenning (2002), both of which used depth-limited Minimax with linear evaluation functions.
+- Agents built on Monte Carlo Tree Search, such as Respall et al. (2018), which base decisions on sampled playouts rather than a systematic search.
 
-## 3. الحل المقترح وتصميم النظام
-
-### 3.1 المدخلات والمخرجات
-
-**المدخلات:**
-
-- وضع اللعب: "ضد الحاسوب" أو "لاعبان".
-- اسم اللاعب، واسم الخصم (أو "الحاسوب").
-- لون المهرز (أزرق أو وردي).
-- مستوى عمق البحث `depth` في الكود (القيمة الافتراضية 2).
-- إدخالات الفأرة واللوحة: اختيار حركة أو موقع جدار، واختيار اتجاه الجدار بالأزرار H/V.
-
-**المخرجات:**
-
-- لوحة 9×9 مع المهرزين والجداران.
-- إشارات الحركات القانونية (دوائر خضراء فاتحة).
-- معاينة الجدار بلون أخضر (قانوني) أو أحمر (غير قانوني).
-- لوحة معلومات لكل لاعب تعرض الاسم وعدد الجدران المتبقية وحالة الدور.
-- شاشة الفوز وزر "العب مرة أخرى".
-
-### 3.2 تمثيل المشكلة
-
-تُمثل الحالة الداخلية بثلاثة عناصر رئيسية:
-
-1. `Board`: مجموعتان `h_walls` و `v_walls` تحتوي كل منهما على إحداثيات (row, col) لكل جدار. لا يُحتفظ بصورة متقطعة للجدار، بل بإحداثيه فقط، لأن الشكل يُستنتج من الاتجاه.
-2. `Player`: يحتوي المهرز على `position`، و`goal_row`، و`number_of_walls` المتبقي، وعلامة `has_won`.
-3. `GameState`: يحتفظ باللوح، باللاعبين، والمؤشرات `current_player` و`next_player` و`winner`.
-
-تُعامل الإحداثيات على شكل (row, col)، حيث يتراوح `row` من 0 إلى 8، و`col` من 0 إلى 8. جدار أفقي عند (r, c) يفصل المربع (r, c) عن (r+1, c)، وجدار عمودي عند (r, c) يفصل (r, c) عن (r, c+1). هذا التمثيل يجعل فحوص الحركات والجدران متسقة وسهلة التدقيق.
-
-### 3.3 القيود والقواعد
-
-نُفّذت القواعد التالية:
-
-- لعب على 9×9، و10 جدران لكل لاعب، و20 جدارًا كحد أقصى.
-- لا يجوز وضع جدار على حواف اللوحة، ولا يتداخل مع جدار موجود، ولا يعبر جدارًا موجودًا عموديًا.
-- لا يجوز وضع جدار إذا قطع الطريق على أي مهرز إلى صف هدفه.
-- الحركة أفقية أو عمودية فقط؛ والقفز فوق الخصم إذا تمكن، وإلا الحركة المائلة الجانبية.
-- الفوز عند وصول أي مهرز إلى أي مربع في صف الهدف.
-
-### 3.4 المكونات وتفاعلها
-
-يتكون النظام من المحرّك الرئيسي (`main.py`)، ووحدة العرض (`Renderer`)، وشاشة البداية (`StartScreen`)، وطبقة اللعبة (`GameState`)، وطبقة البحث (`AIAgent` مع `alpha_beta`). يتفاعل النظام على النحو التالي:
-
-1. تستقبل `main.py` الأحداث من نافذة Pygame.
-2. عند نقلة المستخدم، يتحول الحدث إلى إحداثية خلية أو فجوة جدار عبر دوال التحويل في `utils_functions.py`.
-3. `GameState` يتحقق من الشرعية، يُعدّل الحالة، ويبدّل الدور.
-4. عند دور الذكاء الاصطناعي، ينشئ `AIAgent` نسخةً من الحالة لكل حركة مرشحة ويبحث في الشجرة.
-5. يعاد الحل الأفضل إلى `main.py`، ويُطبّق على الحالة الحقيقية.
-6. يعيد `Renderer` رسم اللوحة.
-
-**الشكل 1 — مخطط الكتل الأساسي للنظام.** يوضح سير البيانات من إدخال المستخدم إلى حالة اللعبة، ومنها إلى مولّد الحركات، ثم إلى البحث، ثم إلى مدقق الشرعية، وأخيرًا إلى العرض.
-
-![مخطط الكتل الأساسي للنظام](figures/block_diagram.png)
-
-### 3.5 مخطط الأصناف
-
-يوضح الشكل التالي العلاقات الرئيسية بين الأصناف. `GameState` يملك `Board` ولاعبين؛ `AIAgent` يستخدم `GameState` للبحث دون تعديله؛ و`Renderer` يقرأ الحالة لرسمها.
-
-**الشكل 2 — مخطط الأصناف (UML).**
-
-![مخطط الأصناف](figures/class_diagram.png)
-
-### 3.6 بيانات الاختبار
-
-لا يحتاج المشروع إلى مجموعة بيانات تدريب، لأنه لعبة استراتيجية ذات قواعد حتمية ولا يحدث فيها تعلم خاضع للإشراف. وقد نصّت التعليمات صراحة على أن مشاريع الألعاب لا تحتاج إلى Dataset تدريب، لكنها يجب أن تعمل على حالات مختلفة وليس على مثال واحد. لذلك صممنا مولّد حالات اختبار: تبدأ كل لعبة من الوضع القياسي ثم توضع جدران عشوائية قانونية (عددها ثابت في التجربة، وافتراضياً جداران) قبل بدء اللعب. هذا يغيّر الشكل الهندسي للوحة ويختبر قدرة اللاعب على التعامل مع أوضاع غير متطابقة، دون أن يتعلّم من بيانات خارجية.
+This project differs from those applications in three respects: it emphasises a transparent, rule-faithful reference implementation; it compares several evaluation functions explicitly; and it keeps the computational cost low enough to run interactively without a server.
 
 ---
 
-## 4. الخوارزميات المنفذة
+## 2. Literature Review
 
-### 4.1 توليد الحركات القانونية
+### 2.1 Foundations of Minimax and Alpha-Beta
 
-تُنتج `Board.get_legal_moves(current, opponent)` الحركات الأربعة المتعامدة، ثم تتعامل مع حالة قرب الخصم:
+The idea of choosing a move rests on the assumption that the opponent also plays optimally within the model of the game. Minimax builds a tree of available moves from the current state, evaluates the leaves with an approximate function, and propagates values upward: a max node takes the largest child value, a min node the smallest. At the frontier an evaluation value is used because the tree cannot be expanded in full.
 
-- إذا كان المربع المجاور هو مهرز الخصم، فإن القفز إلى المربع التالي يسمح فقط إذا لم يكن هناك جدار بين المهرزين ولم يكن هناك جدار خلف الخصم، وإذا كان المربع الهبوطي داخل اللوحة.
-- وإذا تعذّر القفز، فإن الحركة المائلة إلى الجانبين تسمح إذا كانت داخل اللوحة ولم يكن هناك جدار بين الخصم والمربع المائل.
-- وإلا فيُضاف المربع المجاور كحركة عادية.
+Alpha-Beta is an optimisation of Minimax that preserves the same resulting value while avoiding the examination of some subtrees. At a MAX node, once a successor exceeds the current alpha bound, the remaining siblings cannot improve the decision and may be skipped; at a MIN node, once a successor falls below beta, the remaining siblings can likewise be skipped. The classical analysis gives a best-case complexity of O(b^(d/2)) instead of O(b^d) for Minimax, while actual performance depends heavily on move ordering.
 
-بالنسبة للجدار، تولّد الدالة 128 موقعًا محتملًا في البداية (8×8 موضع أفقي + 8×8 موضع عمودي)، وتستبعد المواقع المحظورة أو المتداخلة أو المعترضة أو التي تنفذ حدود اللاعب، ثم تطبق فحص عدم الإحباس.
+### 2.2 Quoridor Agents in Prior Work
+
+**Mertens (2006)**, in "A Quoridor-playing Agent", applied Minimax at a fixed depth (typically 2) together with Alpha-Beta pruning, and used Breadth-First Search to verify that a route still existed after a wall was placed. The thesis also proposed several linearly weighted evaluation features. One hundred games were played per experiment, and the results were described as "club-level" because of the limited depth — a description that matches our observation that two plies change behaviour noticeably but do not amount to a deep search.
+
+**Glendenning (2002)**, in "Mastering Quoridor", used Minimax with Alpha-Beta pruning and then tuned the weights of the evaluation function with a genetic algorithm, using features that included shortest-path distance, Manhattan distance, and the number of remaining walls. The work underlines how sensitive performance is to the relative weighting of features, which is precisely the question we revisited when comparing H1, H2 and H3.
+
+**Eizagirre (2018)**, in "Quoridor, a board game AI", discussed Minimax and Alpha-Beta together with A* for computing the shortest route, and treated the difference in path lengths as the central signal while giving wall resources a secondary role. This design is close to ours, but the report does not offer a separate comparison of several evaluation functions.
+
+**Respall, Brown and Aslam (2018)**, in "Monte Carlo Tree Search for Quoridor", compared MCTS against search-based agents. MCTS is a powerful tool for games with large branching factors; however, this project's focus on Minimax and Alpha-Beta places a direct MCTS comparison outside the scope of the implementation, and we therefore mention it only as future work.
+
+### 2.3 Shortest-Path Search
+
+Because the Quoridor board is unweighted, a shortest-path length is a direct measure of proximity to victory. Earlier work used either BFS or A*; since every step costs one, BFS is sufficient and simpler. We chose BFS with path reconstruction so that the resulting path could later be reused by the wall-legality test, avoiding a full sweep for every wall candidate. A Manhattan-distance heuristic was deliberately not used as the primary signal, because it ignores walls.
+
+### 2.4 The Gap This Project Addresses
+
+The practical contribution lies in combining three elements: (1) a strict implementation of the no-trapping rule backed by an efficient path search, (2) a separate comparison of a path-based evaluation function against one that additionally accounts for mobility, and (3) a measurement of the effect of moving the Alpha-Beta window to the root of the tree instead of resetting it for every root move.
+
+---
+
+## 3. Proposed Solution and System Design
+
+### 3.1 Inputs and Outputs
+
+**Inputs:**
+
+- Play mode: "versus computer" or "two players".
+- Player name and opponent name (or "Computer").
+- Pawn colour (blue or rose).
+- Search depth `depth` set in the code (default 2).
+- Mouse and keyboard input: selecting a move or a wall position, and choosing wall orientation with the H/V keys.
+
+**Outputs:**
+
+- A 9×9 board with both pawns and all walls.
+- Markers for legal moves (light green circles).
+- A wall preview: green when the wall is legal, red when it is not.
+- Per-player panels showing the player's name, remaining walls, and turn status.
+- A win screen with a "play again" button.
+
+### 3.2 Problem Representation
+
+The internal state consists of three main elements:
+
+1. `Board`: two sets, `h_walls` and `v_walls`, each holding the (row, col) coordinate of a wall. The board does not store a raster image of the wall; the orientation is implicit in the set it belongs to.
+2. `Player`: the pawn's `position`, its `goal_row`, the remaining `number_of_walls`, and a `has_won` flag.
+3. `GameState`: the board, the two players, and the indicators `current_player`, `next_player` and `winner`.
+
+Coordinates are (row, col), with row and col ranging from 0 to 8. A horizontal wall at (r, c) separates cell (r, c) from (r+1, c); a vertical wall at (r, c) separates (r, c) from (r, c+1). This representation keeps move and wall checks consistent and easy to audit.
+
+### 3.3 Constraints and Rules
+
+The following rules are enforced:
+
+- Play on a 9×9 board with ten walls per player and a global cap of twenty walls.
+- A wall may not be placed on the board boundary, may not overlap an existing wall, and may not cross an existing perpendicular wall.
+- A wall may not be placed if it would cut off the route of either pawn to its goal row.
+- Pawn movement is orthogonal only; a jump over the opponent is allowed when possible, otherwise a diagonal sidestep is permitted.
+- A player wins as soon as either pawn reaches any square of the goal row.
+
+### 3.4 Components and Their Interaction
+
+The system comprises the main engine (`main.py`), the rendering layer (`Renderer`), the start screen (`StartScreen`), the game layer (`GameState`), and the search layer (`AIAgent` together with `alpha_beta`). The interaction proceeds as follows:
+
+1. `main.py` reads events from the Pygame window.
+2. A user action is converted into a cell coordinate or a wall gap by the helpers in `utils_functions.py`.
+3. `GameState` validates the action, applies it, and switches the turn.
+4. On the AI's turn, `AIAgent` clones the state for each candidate action and searches the resulting tree.
+5. The best action is returned to `main.py` and applied to the real state.
+6. `Renderer` redraws the board.
+
+**Figure 1 — High-level block diagram.** The data flow from user input to the game state, then to the action generator, the search, the legality checker, and finally the renderer.
+
+![High-level block diagram](figures/block_diagram.png)
+
+### 3.5 Class Diagram
+
+The diagram below summarises the main class relationships. `GameState` owns a `Board` and two `Player` objects; `AIAgent` uses `GameState` for search without mutating it; `Renderer` reads the state in order to draw it.
+
+**Figure 2 — UML class diagram.**
+
+![UML class diagram](figures/class_diagram.png)
+
+### 3.6 Test Data
+
+The project does not require a training set, because it is a deterministic strategy game with no supervised learning. The assignment explicitly noted that game projects do not need a training dataset, but that they must handle varied inputs rather than a single fixed example. We therefore designed a test-case generator: each game starts from the standard position and receives a fixed number of random legal walls (two by default) before the first move. This changes the geometric shape of the board and tests whether the agent copes with positions that are not mirror images of each other, without any learning from external data.
+
+---
+
+## 4. Implemented Algorithms
+
+### 4.1 Legal Move Generation
+
+`Board.get_legal_moves(current, opponent)` first produces the four orthogonal candidates and then handles the case where the opponent is adjacent:
+
+- If the neighbouring cell holds the opponent's pawn, a jump to the cell beyond is allowed only if there is no wall between the two pawns, no wall behind the opponent, and the landing square is inside the board.
+- If the jump is unavailable, a diagonal sidestep to either side is allowed when it is inside the board and there is no wall between the opponent's pawn and the diagonal square.
+- Otherwise the adjacent cell is added as an ordinary move.
+
+For walls, the generator produces 128 candidate positions at the start (8×8 horizontal plus 8×8 vertical), discards positions that are forbidden, overlapping, crossing, or beyond the player's wall budget, and finally applies the no-trapping test.
 
 ### 4.2 Minimax
 
-دالة `minimax` متكررة. في حالة نهائية (فائز)، يعاد ±100000 مع تصحيح بسيط بالعمق لتفضيل الفوز السريع. إذا بلغ العمق صفرًا، يُعاد `GameState.evaluate`. وإلا:
+`minimax` is recursive. In a terminal state (a winner), it returns ±100000 with a small depth-dependent correction so that quicker wins are preferred. When the depth reaches zero, it returns `GameState.evaluate`. Otherwise:
 
-- في عقد MAX (دور الذكاء الاصطناعي)، تُبدأ القيمة بـ −∞ ويُحتسب الحد الأقصى على قيم الأبناء.
-- في عقد MIN (دور الخصم)، تُبدأ القيمة بـ +∞ ويُحتسب الحد الأدنى.
+- at a MAX node (the AI's turn) the value is initialised to −∞ and the maximum over the children is taken;
+- at a MIN node (the opponent's turn) the value is initialised to +∞ and the minimum over the children is taken.
 
-يتم تكرار الدالة على نسخة مُستنسخة من الحالة لتجنب تغيير اللوحة الحقيقية أثناء البحث.
+The function recurses on a cloned state so that the real board is never modified during the search.
 
 ### 4.3 Alpha-Beta Pruning
 
-تعمل دالة `alpha_beta` على نفس القيم، لكنها تنقل نافذة حدود `(alpha, beta)` مع التعمق. في عقد MAX، بعد الحصول على نتيجة `score`، تُحدَّث `alpha = max(alpha, score)`؛ وبمجرد أن يتحقق `alpha >= beta`، يُفترض أن باقي الأبناء لا يمكن أن يحسّنوا القرار، فيُقطع الفرع. وفي عقد MIN، تُحدَّث `beta = min(beta, score)`، ويُقطع الفرع عند تحقق الشرط نفسه.
+`alpha_beta` computes the same values but carries a window `(alpha, beta)` down the tree. At a MAX node, after obtaining a child value `score`, the bound is updated with `alpha = max(alpha, score)`; once `alpha >= beta`, the remaining children are assumed unable to change the decision and the branch is cut. At a MIN node, `beta = min(beta, score)` and the same cutoff condition applies.
 
-في `AIAgent`، تم نقل نافذة البحث إلى جذر الشجرة: بدلًا من استدعاء `alpha_beta` منفصلًا لكل حركة جذر مع إعادة ضبط الحدود، تُمرَّر `alpha` الحالية إلى كل بحث فرعي وتُحدَّث بعد كل نتيجة. هذا ضروري لأن إعادة الضبط تنهي تأثير التخفيض على المستوى الجذري، وقد أظهرت القياسات الفرق بشكل كبير.
+In `AIAgent` the search window was moved to the root of the tree: instead of calling `alpha_beta` separately for each root move with the bounds reset, the current alpha is passed to every child search and updated after each result. Resetting the bounds at each root move would discard the pruning benefit at the level where it matters most, and the measurements below show the difference clearly.
 
-### 4.4 دالة التقييم
+### 4.4 Evaluation Functions
 
-تُحسب الدالة على الحالة بعد تقييد العمق، وتُعاد قيمة يظهر فيها القيم الإيجابية ميزة الذكاء الاصطناعي. نستخدم ثلاثة تنوعات:
+The evaluation function is applied once the depth limit is reached and returns a value in which positive numbers favour the AI. Three variants were implemented behind the same parameter:
 
-**H1 — ميزة المسار (Path Advantage):**
+**H1 — Path advantage:**
 
-\[
-H_1 = (D_{\text{opponent}} - D_{\text{AI}}) + 0.05\,(W_{\text{AI}} - W_{\text{opponent}})
-\]
+`H_1 = (D_opponent − D_AI) + 0.05 · (W_AI − W_opponent)`
 
-حيث \(D\) هو عدد الخطوات في أقصر مسار من المهرز إلى صف الفوز، ويحسب بواسطة BFS، و\(W\) هو عدد الجدران المتبقي. الفرق السلبي/الإيجابي يعكس من لديه مسار أقصر؛ ووزن 0.05 للجدار يكون تصحيحًا صغيرًا لمنع تصرف اللاعب في شحن جدرانه مبكرًا.
+where D is the number of steps in the shortest path from the pawn to its goal row, computed by BFS, and W is the number of remaining walls. The sign of the distance difference reflects which side has the shorter route; the 0.05 weight on walls is a small correction that discourages spending the whole wall budget early.
 
-**H2 — المسار مع حرية الحركة (Path + Mobility):**
+**H2 — Path plus mobility:**
 
-\[
-H_2 = H_1 + 0.25\,(M_{\text{AI}} - M_{\text{opponent}})
-\]
+`H_2 = H_1 + 0.25 · (M_AI − M_opponent)`
 
-حيث \(M\) هو عدد حركات المهرز القانونية (بما في ذلك القفز والحركة المائلة عند الضرورة). هذه الميزة تعكس "tempo" اللاعب: وجود خيارات أكثر يمنح مرونة أكبر لاستجابة تغيّرات الخصم، خاصة عند قرب نهاية اللعبة.
+where M is the number of legal pawn moves (including jumps and diagonal sidesteps when needed). This feature captures tempo: having more options gives the player greater flexibility to react to the opponent's changes, particularly in the late game.
 
-**H3 — المسار مع وزن أقوى للجدران (Wall-weighted):**
+**H3 — Wall-weighted:**
 
-\[
-H_3 = (D_{\text{opponent}} - D_{\text{AI}}) + 0.15\,(W_{\text{AI}} - W_{\text{opponent}})
-\]
+`H_3 = (D_opponent − D_AI) + 0.15 · (W_AI − W_opponent)`
 
-نصفنا وزن الجدران إلى 0.15 لمقارنة حساسية الدالة لهذه الميزة، وليس لأننا نعتبره بالضرورة الأفضل.
+The wall weight was doubled to 0.15 to test the sensitivity of the evaluation to this feature; the intention is not to claim that H3 is necessarily better.
 
-### 4.5 بحث أقصر المسار
+### 4.5 Shortest-Path Search
 
-تُستخدم `shortest_path_cells` و`shortest_path` اللتان مبنيتان على BFS. تبدأ العلامة من موقع المهرز، وتنتقل إلى الخانات المجاورة غير المحظورة، وتتوقف عند أول خانة تصل إلى صف الهدف. تُعيد الدالة المسار نفسه (قائمة الخانات) أو عدد الخطوات، أو `None` إذا تعذر الوصول. بفضل إعادة المسار، يمكن لاحقًا معرفة أي حافة جدار تقع على المسار الحالي دون الحاجة إلى مسح كامل لكل مرشح.
+`shortest_path_cells` and `shortest_path` are both built on BFS. The search starts at the pawn's square, expands to adjacent cells that are not blocked by a wall, and stops at the first cell that reaches the goal row. The functions return either the path itself (a list of cells) or the number of hops, and `None` when the goal row is unreachable. Because the path is reconstructed once, the wall test can later determine which edges lie on the current route without scanning the whole board for every candidate.
 
-### 4.6 قاعدة عدم الإحباس
+### 4.6 The No-Trapping Rule
 
-تنفّذ `place_wall` فحصًا صارمًا: بعد إضافة الجدار مؤقتًا، تُحسب أقصر مسار لكل مهرز؛ إذا أعاد أحدهما `None`، يُزال الجدار ويتوقف الأمر. تُطبّق نفس المنطق في `get_legal_actions`، لكن بتقنية أكثر كفاءة:
+`place_wall` performs a strict check: the wall is added tentatively, the shortest path is recomputed for both pawns, and if either returns `None` the wall is removed and the action is refused. The same logic appears in `get_legal_actions`, but implemented more efficiently:
 
-1. تُحسب مسارات اللاعبين الحاليين مرة واحدة.
-2. لكل جدار مرشح، يُحوَّل إلى حافة بين خانتين متجاورتين.
-3. إذا كان الجدار لا يمر على المسار الأقصر لأحد اللاعبين، فإن هذا المسار لا يزال متاحًا، لذلك لا يمكن أن يكون الجدار سببًا في إحباس اللاعب.
-4. إذا مر الجدار على أحد المسارين، تُضَبَف مؤقتًا ويُعاد BFS للاعب المعني؛ وإذا لم يعثر على مسار، يُستبعد الجدار.
+1. Compute the current paths of both pawns once.
+2. Map each candidate wall to the edge between two adjacent cells.
+3. If the wall does not lie on either pawn's shortest path, that path remains available, so the wall cannot be the cause of trapping.
+4. If the wall lies on one of the paths, add it tentatively and rerun BFS for the affected player; if no path is found, discard the candidate.
 
-هذا الاختبار دقيق لأن وجود مسار واحد بديل يكفي؛ ولا نحتاج إلى إعادة BFS إلا عندما يكون المرشح فعلًا على الطريق الحالي. وقد جرى التحقق من تطابق نتائج `get_legal_actions` مع الفحص الشامل (brute force) في حالات عشوائية.
+The test is exact, because the existence of a single alternative route is sufficient; BFS is rerun only when the candidate actually lies on the current route. Agreement between `get_legal_actions` and a brute-force sweep was verified on randomly generated positions.
 
-### 4.7 تحسينات الأداء
+### 4.7 Performance Optimisations
 
-- استخدام جدول جيران جاهز في `Board` بدلًا من إعادة حساب المواضع المتعامدة وفحوص الحدود في كل خطوة BFS.
-- إعادة بناء المسار في BFS مرة واحدة، لاستخدامها في فحص الجدران.
-- نقل نافذة Alpha-Beta إلى الجذر.
-- نسخة يدوية من `GameState.clone` بدلًا من `deepcopy` لتقليل تكلفة النسخ.
-- ترتيب الحركات: حركة المهرز أولًا، ثم الجدران التي تقع على المسار الحالي للخصم، ثم بقية الجدران.
-- تجنب إعادة فحص عدم الإحباس عند تطبيق حركة بدأت من `get_legal_actions` داخل البحث (مع إبقاء الفحص عند الاستدعاء الخارجي).
+- A pre-built neighbour table in `Board`, instead of recomputing orthogonal neighbours and boundary checks at every BFS step.
+- Path reconstruction in BFS performed once, so that the result is reused by the wall check.
+- Moving the Alpha-Beta window to the root of the tree.
+- A hand-written `GameState.clone` instead of `deepcopy`, reducing the cost of copying.
+- Move ordering: pawn moves first, then walls lying on the opponent's current path, then the remaining walls.
+- Avoiding redundant no-trapping recomputation inside the search tree for actions already validated by `get_legal_actions`, while keeping the check for external callers.
 
-### 4.8 مخططات سير الخوارزميات
+### 4.8 Algorithm Flowcharts
 
-**الشكل 3 — سير Minimax.** يوضح الفحص النهائي، وفحص العمق، وتوليد الحركات، والتناوب MAX/MIN، وعودة أفضل قيمة.
+**Figure 3 — Minimax flowchart.** Terminal check, depth check, action generation, MAX/MIN alternation, and return of the best value.
 
-![سير Minimax](figures/minimax_flowchart.png)
+![Minimax flowchart](figures/minimax_flowchart.png)
 
-**الشكل 4 — سير Alpha-Beta.** يوضح تهيئة alpha و beta، وتحديثهما في عقدَي MAX و MIN، وشروط القطع عند `alpha >= beta`.
+**Figure 4 — Alpha-Beta flowchart.** Initialisation of alpha and beta, updates at the MAX and MIN nodes, and the pruning condition `alpha >= beta`.
 
-![سير Alpha-Beta](figures/alpha_beta_flowchart.png)
+![Alpha-Beta flowchart](figures/alpha_beta_flowchart.png)
 
-**الشكل 5 — سير التحقق من صلاحية الجدار.** يبدأ من مرشح الجدار، ويمر بفحوص الحدود والتداخل والمعارضة وعدد الجدران، ثم يضيف الجدار مؤقتًا ويجري BFS على كلا اللاعبين، ويحفظ الجدار أو يلغيه.
+**Figure 5 — Wall validation flowchart.** Starting from a wall candidate, the procedure passes the boundary, overlap, crossing and wall-budget checks, then adds the wall tentatively and runs BFS for both players before either keeping or reverting it.
 
-![سير التحقق من الجدار](figures/wall_validation_flowchart.png)
+![Wall validation flowchart](figures/wall_validation_flowchart.png)
 
-### 4.9 التحقق من الصحة
+### 4.9 Validation
 
-- 18 اختبارًا وحديًا يغطيان هندسة الجدران، والقفز، وبروج المسار، وتبديل الأدوار، وفحص عدم الإحباس.
-- مقارنة تكرارية بين الحركات المُعلنة والقيم الممكنة الحاصلة من فحص شامل في 8 حالات عشوائية؛ تطابق تام.
-- مقارنة نتيجة Alpha-Beta مع نتيجة Minimax في مستوى واحد منفصل، وتطابق القرار في مستوى البحث الثاني.
-- اختبار حالة مغلقة يؤكد رفض `place_wall` لجدار يقطع آخر مخرج.
+- 18 unit tests covering wall geometry, jumping, path finding, turn switching, and the no-trapping rule.
+- Repeated comparison between the advertised wall actions and the full set of possible positions in 15 randomly generated mid-game states; the sets matched exactly.
+- Comparison of Alpha-Beta against Minimax on a single isolated level, and agreement of the chosen move at search depth 2.
+- A closed-position test confirming that `place_wall` rejects a wall that would seal the last exit.
 
 ---
 
-## 5. التجارب والنتائج
+## 5. Experiments and Results
 
-### 5.1 إعداد التجارب
+### 5.1 Experimental Setup
 
-أُجريت التجارب على حاسوب محلي باستخدام Python 3.11 و Pygame 2.6.1، بعمق بحث ثابت قدره 2 في تجارب الدوال، وبزمن محاسبة يقدّر بحسب الساعة الداخلية للعملية. التوليد حتمي: تستعمل كل لعبة بذرة عشوائية محددة، وتوضع جداران عشوائيان قانونيان في بداية اللعبة، ثم يلعب اللاعبان حتميًا حسب دالة التقييم. لا يوجد عنصر عشوائي داخل البحث نفسه، لذلك يمكن إعادة نفس اللعبة إذا أُعيد تشغيل البذرة.
+Experiments were run on a local machine using Python 3.11 and Pygame 2.6.1, with a fixed search depth of 2 for the evaluation-function experiments and timing measured with the process's internal clock. Generation is deterministic: each game uses a specified random seed, two legal random walls are placed at the start, and both players then play deterministically according to their evaluation function. There is no randomness inside the search itself, so the same seed reproduces the same game.
 
-جرى اختيار ثلاث أزواج: (H1، H2)، (H1، H3)، (H2، H3). لكل زوج 6 بذور، وفي كل بذرة جرى تبديل لون اللاعبين ليكون التكافؤ لونيًا متوازنًا، فـ12 لعبة لكل زوج و36 لعبة إجمالًا. لم يخرج أي لاعب فائز قبل 100 حركة، ولم تسجل أي مباراة تعادل.
+Three pairings were evaluated: (H1, H2), (H1, H3) and (H2, H3). For each pairing six seeds were used, and within each seed the colours of the two players were swapped to balance the colour advantage, giving twelve games per pairing and 36 games in total. No player won before 100 moves, and no game ended in a draw.
 
-### 5.2 مقارنة Minimax و Alpha-Beta
+### 5.2 Minimax versus Alpha-Beta
 
-جرى قياس عدد العقد المفحوضة وزمن التنفيذ على حالة افتتاحية واحدة باستخدام عدّ أدوات حول الدالة، مع تمرير نفس النافذة. النتائج:
+Node counts and execution times were measured on a single opening position by instrumenting both functions around their recursive calls, using the same window. The results are:
 
-| العمق | Minimax: عقد / زمن | Alpha-Beta: عقد / زمن |
+| Depth | Minimax: nodes / time | Alpha-Beta: nodes / time |
 |---|---|---|
-| 1 | 131 عقدة / 0.016 ثانية | 131 عقدة / 0.016 ثانية |
-| 2 | 16,811 عقدة / 1.93 ثانية | 1,023 عقدة / 0.23 ثانية |
+| 1 | 131 nodes / 0.016 s | 131 nodes / 0.016 s |
+| 2 | 16,811 nodes / 1.93 s | 1,023 nodes / 0.23 s |
 
-**الشكل 6 — مقارنة عدد العقد.** على مقياس لوغاريتمي، يظهر الفرق بين Minimax و Alpha-Beta عند العمق الثاني، بينما يتطابقان عند العمق الأول لأن لا يوجد انخفاض مناسب بعد.
+**Figure 6 — Node-count comparison.** On a logarithmic scale, the difference between the two algorithms at depth 2; they coincide at depth 1 because no meaningful cutoff is available yet.
 
-![مقارنة عدد العقد](figures/node_counts.png)
+![Node-count comparison](figures/node_counts.png)
 
-في العمق الأول لا يوجد قطع فعّال لأن كل ابن يختلف عن حقل القيم؛ أما في العمق الثاني، أضاف نقل النافذة إلى الجذر تقليلًا بنسبة تزيد على 90% في عدد العقد، أي حوالي 16 مرة أقل من Minimax. أمّا زمن التنفيذ، فقد انخفض من 1.93 ثانية إلى 0.23 ثانية بسبب كل العقد وتكلفة استدعاء الدالة. هذه النتيجة تتوافق مع التحليل النظري: فعالية Alpha-Beta تعتمد على ترتيب الحركات، وبما أننا نضع الحركات والجدارات المهمة أولًا، كان الانخفاض واضحًا.
+At depth 1 there is no effective pruning because each child leads to a distinct value range; at depth 2, carrying the window to the root reduced the node count by more than 90 %, roughly sixteen times fewer than Minimax. Execution time fell from 1.93 s to 0.23 s, reflecting both the smaller node count and the per-call overhead. The result agrees with the theoretical analysis: the effectiveness of Alpha-Beta depends on move ordering, and since moves and strategically important walls are placed first, the reduction was substantial.
 
-### 5.3 تأثير العمق
+### 5.3 Effect of Search Depth
 
-أجرى نفس الاختبار مع H1 فقط، في العمقين الأول والثاني، على 6 بذور:
+The same test was repeated with H1 only, at depths 1 and 2, over six seeds:
 
-| العمق | نتائج | متوسط الحركات | متوسط الجدران | متوسط زمن اللعبة | متوسط زمن القرار |
+| Depth | Result | Mean moves | Mean walls | Mean game time | Mean decision time |
 |---|---|---|---|---|---|
-| 1 | لاعب 2 فاز في 6/6 | 14 | 0 | 0.142 ثانية | 0.010 ثانية |
-| 2 | لاعب 1 فاز في 6/6 | 19 | 2 | 1.55 ثانية | 0.082 ثانية |
+| 1 | Player 2 won 6/6 | 14 | 0 | 0.142 s | 0.010 s |
+| 2 | Player 1 won 6/6 | 19 | 2 | 1.55 s | 0.082 s |
 
-هذا التغيير ليس دليلًا على أن اللاعب في العمق الثاني أقوى بالضرورة، لأن الطرفين يستخدمان نفس العمق؛ لكنه يوضح أن عمق البحث يغيّر الطبيعة الاستراتيجية: في العمق الأول، يختار اللاعب في الغالب تحريك المهرز مباشرة نحو الهدف، بينما في العمق الثاني يبدأ في وضع الجدران لتغيير المسار. كما أن زمن القرار ارتفع بعامل يزيد على 8 بين العمقين.
+This change is not evidence that depth 2 is strictly stronger, since both sides used the same depth; it shows that search depth alters the strategic character of play. At depth 1 the evaluation tends to favour the move that reduces the AI's own distance by one, whereas placing a wall does not immediately change that distance, so moving is usually preferred. At depth 2 the model can see the opponent's reply: a wall can lengthen the opponent's path and, in some cases, prevent an improvement in it, which makes wall placement worthwhile. This explains why the number of walls rises from zero to a mean of two per game. Decision time increased by a factor of more than eight between the two depths.
 
-### 5.4 مقارنة دوال التقييم
+### 5.4 Comparison of Evaluation Functions
 
-أظهرت النتائج التجريبية على 36 لعبة:
+The 36-game results were:
 
-| الزوج | عدد الألعاب | الفوز | السحب | متوسط الحركات | متوسط الجدران |
+| Pairing | Games | Wins | Draws | Mean moves | Mean walls |
 |---|---|---|---|---|---|
-| H1 مقابل H2 | 12 | 5 لـ H1، 7 لـ H2 | 0 | 25.1 | 5.1 |
-| H1 مقابل H3 | 12 | 6 لـ H1، 6 لـ H3 | 0 | 19.0 | 2.0 |
-| H2 مقابل H3 | 12 | 7 لـ H2، 5 لـ H3 | 0 | 25.1 | 5.1 |
+| H1 vs H2 | 12 | 5 for H1, 7 for H2 | 0 | 25.1 | 5.1 |
+| H1 vs H3 | 12 | 6 for H1, 6 for H3 | 0 | 19.0 | 2.0 |
+| H2 vs H3 | 12 | 7 for H2, 5 for H3 | 0 | 25.1 | 5.1 |
 
-**الشكل 7 — نتائج المقارنات الزوجية.** عدد الفوزات في كل زوج، مع 12 لعبة لكل زوج.
+**Figure 7 — Pairwise comparison results.** Win counts for each pairing, twelve games per pairing.
 
-![نتائج المقارنات](figures/win_rates.png)
+![Pairwise comparison results](figures/win_rates.png)
 
-إذا أُجمعت الفوزات على مستوى كل دالة (وليس على مستوى كل زوج)، وصلت H2 إلى 14 فوزًا من أصل 24 لعبة (58.3%)، بينما وصلت H1 و H3 إلى 11 فوزًا (45.8%) لكل منهما. لكن هذا التجميع ليس مقارنة نقية لأن كل دالة لعبت ضد خصم مختلف؛ ولذلك يبقى الجدول الزوجي هو المرجع.
+Aggregating wins per function (rather than per pairing) gives H2 14 wins out of 24 games (58.3 %), while H1 and H3 each reached 11 wins (45.8 %). This aggregation is not a clean comparison because each function faced a different opponent; the pairwise table therefore remains the primary reference.
 
-أظهرت H2 ميلًا طفيفًا نحو الحركات المرنة؛ ففي مباريات H1 مقابل H2 ارتفع متوسط الجدران إلى 5.1 لكل لعبة، بينما كان 2.0 في مباريات H1 مقابل H3. أما الفارق المباشر بين H1 و H2 فكان صغيرًا (5 مقابل 7)، ويجب اعتباره ضمن هامش الخطأ التجريبي لأن العينة محدودة والحركات حتمية.
+H2 showed a mild tendency toward flexible play: in H1-versus-H2 games the mean number of walls rose to 5.1 per game, compared with 2.0 in H1-versus-H3 games. The direct H1-versus-H2 margin (5 versus 7) is small and should be read as within the experimental error, since the sample is limited and the games are deterministic.
 
-### 5.5 فحص قاعدة عدم الإحباس
+### 5.5 No-Trapping Check
 
-أُجري اختبار على 10 حالات عشوائية مختلفة: في كل حالة، طُبقت كل المواقع الجغرافية الممكنة على النموذج الفعلي، ثم قُورنت النتيجة مع قائمة الحركات المُعلن عنها. تطابقت القوائم في كل الحالات، ولم تُجد أي جدار يقطع الطريق. وهذا يؤكد أن تحسين "فحص المسار أولًا" لم يُضِف قيودًا زائدة أو حذف حركات.
+A test was run on ten randomly generated positions: in each position every geometrically possible wall location was applied to the actual model and the result was compared with the advertised action list. The lists matched in every case, and no wall was found to cut off a route. This confirms that the "check the path first" optimisation did not add spurious constraints or remove legal actions.
 
-في الحالات العشوائية المفتوحة، تكون القاعدة نادر التشغيل؛ لذلك اختُبرت أيضًا حالة مصطنعة يغلق فيها أحد الجدران آخر مخرج للمهرز، فأعاد النظام رفض الجدار. هذا يثبت أن الفحص المنطقي موجود وليس مجرد فحص هندسي.
+In open positions the rule is rarely triggered, so an artificial position was also constructed in which one wall would seal the pawn's last exit; the system rejected it. This demonstrates that the check is logical rather than merely geometric.
 
-### 5.6 زمن التنفيذ وقابلية الاستجابة
+### 5.6 Execution Time and Responsiveness
 
-من المرجح أن يلاحظ المستخدم أن اللعب في العمق الثاني يستجيب بسرعة، بينما لا ينبغي رفع العمق إلى ثلاثة إلا مع تسجيل زمن أطول. القياسات:
+Users are likely to notice that depth-2 play responds promptly, while raising the depth to three should not be attempted without accepting a longer wait. The measured figures are:
 
-- العمق 1: حوالي 0.01 ثانية لكل قرار، و0.14 ثانية لكل لعبة كاملة.
-- العمق 2: حوالي 0.08 ثانية لكل قرار، و1.5–2.5 ثانية لكل لعبة كاملة.
-- العمق 3: حوالي 7.8 ثانية لقرار واحد في حالة افتتاحية قياسية (لا يُوصى به في الواجهة التفاعلية الحالية).
+- Depth 1: about 0.01 s per decision and 0.14 s for a complete game.
+- Depth 2: about 0.08 s per decision and 1.5–2.5 s for a complete game.
+- Depth 3: about 7.8 s for a single decision in a standard opening position (not recommended for the current interactive interface).
 
-زمن اللعبة الكامل مرتبط بعدد الحركات، وهو بحدود 19–25 حركة في التجارب، وبالتالي زمن اللعبة في العمق الثاني يقع في نطاق ثوانٍ معدودة.
+Total game time depends on the number of moves, which was 19–25 in the experiments, so a full game at depth 2 takes a few seconds.
 
-**الشكل 8 — زمن القرار عند أعمقات مختلفة.** المقياس لوغاريتمي لأن النمو يتسارع.
+**Figure 8 — Decision time across depths.** The scale is logarithmic because the growth is exponential.
 
-![زمن القرار عند أعمقات مختلفة](figures/time_vs_depth.png)
+![Decision time across depths](figures/time_vs_depth.png)
 
-**الشكل 9 — متوسط عدد الجدران الموضوعة لكل لعبة حسب الدالة.** توضح H2 استخدامًا أعلى للجدران، وهو ما يتوافق مع طبيعة الميزة الإضافية (حرية الحركة).
+**Figure 9 — Mean number of walls placed per game, by evaluation function.** H2 shows a higher wall usage, consistent with the additional mobility term.
 
-![استخدام الجدران](figures/wall_usage.png)
-
----
-
-## 6. التحليل والمناقشة
-
-### 6.1 أي دالة تقييم أفضل؟
-
-تشير النتائج إلى أن H2 (المسار + حرية الحركة) لديها أفضل هامش طفيف، مع أن الفارق عن H1 ليس كبيرًا. يمكن تفسير ذلك بأن حرية الحركة تضيف إشارة مفيدة خاصة في المراحل الوسطى حيث تكون عدة مسارات مفتوحة؛ أما H3 فقد زاد وزن الجدران جدًا فتركّز على الدفاع وقد قلّ استخدام الجدران فعليًا في بعض المباريات، وهو ما يتوافق مع انخفاض متوسط الجدران في مباريات H1 مقابل H3 (2.0 مقابل 5.1). لا يمكننا الإدعاء بالإحصاءية الصارمة لأن العينة 36 لعبة لا تكفي لتصحيح الفروق الصغيرة.
-
-### 6.2 لماذا ينتقل اللاعب إلى وضع الجدران في العمق الثاني؟
-
-في العمق الأول، قيمة H1 تمنح الحركة التي تقلّل مسافة الذكاء الاصطناعي بمقدار واحد، بينما وضع جدار لا يغيّر مسافة الذكاء الاصطناعي فورًا؛ لذلك تكون الحركة هي الخيار الأفضل غالبًا. في العمق الثاني، يمكن للنموذج رؤية استجابة الخصم: وضع جدار يزيد مسافة الخصم،  وقد يمنع تحسّن مساره، فيصبح مفيدًا. هذا يفسر لماذا يزداد عدد الجدران من صفر إلى متوسط 2 في كل لعبة.
-
-### 6.3 نقاط القوة
-
-- تنفيذ قواعد اللعبة بالكامل بدلًا من تبسيطها، بما في ذلك القفز والحركة المائلة وحدود الجدران.
-- تطبيق صارم لقاعدة عدم الإحباس مع تحسين صحيح لا يضيع حركات.
-- تصميم دالة تقييم مبنية على BFS، لا على عدّ قطع مبسط.
-- نقل Alpha-Beta إلى الجذر، مما أحدث فرق كبير في الأداء.
-- واجهة بسيطة تسمح باللعب والمراقبة.
-
-### 6.4 نقاط الضعف والقيود
-
-- العمق الثاني لا يزال ضحضانًا؛ قد يغيب عن اللاعب حركات مفروضة لاحقًا.
-- الدالة التقيمية خطية وقيمها محدودة؛ لا تلتقط جودة الممر أو عدد المسارات البديلة.
-- لا يوجد جدول انتقال أو تخزين نتائج (transposition table)، ولا تكرار متزايد مع حداية زمنية.
-- النتائج تجريبية على عينة صغيرة؛ الفوارق الصارخة ليست معنوية إحصائيًا.
-- الاستجابة في العمق الثالث بطيئة نسبيًا، ولهذا لم يتبنَّاه كافتراضي.
-
-### 6.5 الحالات الصعبة
-
-تتركز الصعوبة في الحالات التي تكون فيها المسارات ضيقة أو تحتوي على جدران قريبة، حيث قد يتغير المسار الأقصر بعد وضع جدار واحد، ويحتاج النموذج إلى عمليات BFS متعددة. كما أن قاعدة عدم الإحباس قد تجعل بعض الجدران "الواضحة" غير قابلة، وهو السلوك المطلوب. وأخيرًا، عندما يسبق اللاعب الخصم بخطوات قليلة، قد تصبح جودة القرار الحساسة إلى تقدير المسافة بدلًا من جودة البحث.
+![Wall usage by heuristic](figures/wall_usage.png)
 
 ---
 
-## 7. الخاتمة والعمل المستقبلي
+## 6. Analysis and Discussion
 
-أنجز المشروع نموذجًا كاملًا للعب كوريدور ضد الحاسوب، مع Minimax و Alpha-Beta ودالة تقييم تعتمد على بحث أقصر مسار، وفحص صارم لعدم إحباس المهرز، وواجهة رسومية تفاعلية. النتائج أظهرت أن النظام يطبق القواعد بشكل متسق، وأن Alpha-Beta يحقق تقليلًا كبيرًا في العقد عند إحضار النافذة إلى الجذر، وأن دالة حرية الحركة تحقق أداءً طفيف الأفضل في التجارب الصغيرة.
+### 6.1 Which Evaluation Function Performs Better?
 
-للخطوات القادمة:
+The results indicate a small advantage for H2 (path plus mobility), although the margin over H1 is not large. Mobility can be interpreted as adding a useful signal in the middle game, when several routes remain open; H3, by contrast, increased the wall weight substantially and tended to focus on defence, which is consistent with the lower mean number of walls in H1-versus-H3 games (2.0 versus 5.1). We cannot claim statistical significance: a sample of 36 games is not sufficient to resolve differences of this size.
 
-1. إضافة البحث المتزايد (iterative deepening) مع ميزانية زمنية لكل قرار.
-2. رفع العمق إلى ثلاثة مع جدول انتقال (Zobrist hashing) لتخفيف التكرار.
-3. دمج ترتيب حركات أفضل (killer/history heuristic).
-4. تطوير دالة تقييم لتقدير قدرة الجدار على طولير مسار الخصم، وليس فقط الفرقة الحالية.
-5. مقارنة عرضية مع MCTS أو بحث شعاعي محدود.
-6. فصل الحساب عن الواجهة بإشارات التقدم حتى لا تتجمد النافذة أثناء التفكير.
+### 6.2 Why Does the Player Start Placing Walls at Depth 2?
+
+At depth 1, the H1 value rewards a move that reduces the AI's own distance by one, whereas placing a wall does not change that distance immediately; moving is therefore usually the better option. At depth 2 the model can observe the opponent's response: a wall can lengthen the opponent's path and may prevent an improvement in it, which makes it worthwhile. This explains why the average number of walls rises from zero to a mean of two per game.
+
+### 6.3 Strengths
+
+- Complete implementation of the rules rather than a simplified variant, including jumps, sidesteps and wall limits.
+- A strict no-trapping rule with an optimisation that preserves correctness.
+- An evaluation function grounded in BFS rather than in a simplified cut-counting heuristic.
+- Moving Alpha-Beta pruning to the root, which produced a large and measurable speed-up.
+- A simple interface that supports both interactive play and observation.
+
+### 6.4 Limitations
+
+- Depth 2 remains shallow; the agent may miss forced sequences several moves ahead.
+- The evaluation function is linear and bounded; it does not capture the quality of a corridor or the number of alternative routes.
+- There is no transposition table and no iterative deepening with a time budget.
+- The empirical results are based on a small sample; the differences observed are not statistically significant.
+- Responsiveness at depth 3 is relatively poor, which is why it is not the default.
+
+### 6.5 Difficult Cases
+
+Difficulty concentrates in positions where the routes are narrow or close to walls, because a single wall can change the shortest path and require several BFS passes. The no-trapping rule can also make some otherwise obvious walls illegal, which is the intended behaviour. Finally, when one player is a few steps ahead, the quality of the decision may depend more on the distance estimate than on the depth of the search.
 
 ---
 
-## 8. المراجع
+## 7. Conclusion and Future Work
 
-1. Mertens, P. J. C. (2006). *A Quoridor-playing Agent*. رسالة بكالوريوس، جامعة ماستريخت. https://project.dke.maastrichtuniversity.nl/games/files/bsc/Mertens_BSc-paper.pdf
-2. Glendenning, L. (2002). *Mastering Quoridor*. رسالة جامعية، Université de Rennes 1. https://www.labri.fr/perso/renault/working/teaching/projets/files/glendenning_ugrad_thesis.pdf
+The project delivered a complete Quoridor program that plays against a computer, combining Minimax and Alpha-Beta pruning with an evaluation function based on a shortest-path search, a strict no-trapping check, and an interactive graphical interface. The results showed that the system applies the rules consistently, that Alpha-Beta achieves a large reduction in examined nodes when the window is carried to the root, and that the mobility-based evaluation function performs marginally better in the small experiments.
+
+Planned next steps:
+
+1. Add iterative deepening with a per-decision time budget.
+2. Raise the depth to three together with a transposition table (Zobrist hashing) to reduce repeated positions.
+3. Improve move ordering (killer and history heuristics).
+4. Develop an evaluation term that estimates a wall's effect on the length of the opponent's route rather than only the current distance difference.
+5. Run a side-by-side comparison with MCTS or a bounded-depth selective search.
+6. Separate computation from the interface by emitting progress signals so that the window does not freeze while the agent is thinking.
+
+---
+
+## 8. References
+
+1. Mertens, P. J. C. (2006). *A Quoridor-playing Agent*. Bachelor's thesis, Maastricht University. https://project.dke.maastrichtuniversity.nl/games/files/bsc/Mertens_BSc-paper.pdf
+2. Glendenning, L. (2002). *Mastering Quoridor*. Undergraduate thesis, Université de Rennes 1. https://www.labri.fr/perso/renault/working/teaching/projets/files/glendenning_ugrad_thesis.pdf
 3. Eizagirre, I. (2018). *Quoridor, a board game AI*. https://ikereizagirre.wordpress.com/wp-content/uploads/2018/03/quoridor-a-board-game-ai.pdf
 4. Respall, V. M., Brown, J. A., & Aslam, H. (2018). *Monte Carlo Tree Search for Quoridor*. ResearchGate. https://www.researchgate.net/publication/327679826_Monte_Carlo_Tree_Search_for_Quoridor
 5. Knuth, D. E., & Moore, R. W. (1975). An analysis of alpha-beta pruning. *Artificial Intelligence*, 6(4), 293–326.
@@ -387,49 +380,49 @@ H_3 = (D_{\text{opponent}} - D_{\text{AI}}) + 0.15\,(W_{\text{AI}} - W_{\text{op
 
 ---
 
-## 9. الملحقات
+## 9. Appendices
 
-### 9.1 أعضاء الفريق والأدوار
+### 9.1 Team Members and Roles
 
-| العضو | رقم الجامعة | المستوى | القسم | الدور |
+| Member | Student ID | Level | Department | Role |
 |---|---|---|---|---|
-| [الاسم] | [رقم] | [مستوى] | [قسم] | تحليل المتطلبات، تصميم الواجهة، توثيق التجارب |
-| [الاسم] | [رقم] | [مستوى] | [قسم] | محرّك اللعبة، قواعد الحركة والجدران، اختبارات الوحدات |
-| [الاسم] | [رقم] | [مستوى] | [قسم] | بحث Minimax و Alpha-Beta، دوال التقييم |
-| [الاسم] | [رقم] | [مستوى] | [قسم] | عرض Pygame، تحليل النتائج، المراجع |
+| [Name] | [ID] | [Level] | [Department] | Requirements analysis, interface design, experiment documentation |
+| [Name] | [ID] | [Level] | [Department] | Game engine, movement and wall rules, unit tests |
+| [Name] | [ID] | [Level] | [Department] | Minimax and Alpha-Beta research, evaluation functions |
+| [Name] | [ID] | [Level] | [Department] | Pygame rendering, results analysis, references |
 
-### 9.2 بنية الملفات
+### 9.2 File Structure
 
 ```
 Quoridor-Game---Pygame-main/
-├── main.py                 # حلقة اللعبة الرئيسية
-├── constants.py            # الأبعاد والألوان
-├── utils_functions.py      # تحويل الإحداثيات وإنشاء اللعبة
+├── main.py                 # main game loop
+├── constants.py            # board size and colours
+├── utils_functions.py      # coordinate conversion and game factory
 ├── Game/
-│   ├── Board.py            # الجدران والحركات القانونية
-│   ├── GameState.py        # القواعد وحالة اللعبة
-│   ├── Player.py           # المهرز وعدد الجدران
-│   └── pathfinding.py      # BFS وأقصر مسار
+│   ├── Board.py            # walls and legal moves
+│   ├── GameState.py        # rules and state transitions
+│   ├── Player.py           # pawn and wall budget
+│   └── pathfinding.py      # BFS and shortest path
 ├── AI/
-│   ├── AIAgent.py          # اختيار الحركة
-│   ├── alpha_beta.py       # البحث المحدود
-│   └── minimax.py          # مرجع Minimax
+│   ├── AIAgent.py          # move selection
+│   ├── alpha_beta.py       # pruned search
+│   └── minimax.py          # plain Minimax baseline
 ├── UI/
-│   ├── Renderer.py         # الرسم
-│   └── StartScreen.py      # شاشة البداية
-└── tests/                  # اختبارات الوحدات
+│   ├── Renderer.py         # drawing
+│   └── StartScreen.py      # start screen
+└── tests/                  # unit tests
 ```
 
-### 9.3 أوامر التشغيل والاختبار
+### 9.3 Run and Test Commands
 
 ```bash
-# التشغيل (بعد تثبيت pygame)
+# Run the game (after installing pygame)
 python main.py
 
-# الاختبارات
+# Run the unit tests
 python -m unittest discover -s tests
 ```
 
-### 9.4 ملاحظات على التكرار
+### 9.4 Reproducibility Notes
 
-توجد نتائج التجارب الخام في `experiments/results/`، ويمكن إعادة إنتاجها بالأوامر الواردة في `experiments/run_experiments.py`. تستعمل كل تجربة بذرة محددة، ولا تعتمد على أي حالة خارجية.
+The raw experiment results are stored in `experiments/results/`, and the procedure can be reproduced with the commands documented in `experiments/run_experiments.py`. Each experiment uses a fixed seed and depends on no external state.

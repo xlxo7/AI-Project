@@ -138,7 +138,7 @@ def add_inline(paragraph, raw_text, size=None, color=DARK):
             set_run_font(run, size=size, color=color)
 
 
-def add_paragraph(doc, text, style=None, size=10.5, color=DARK, align=WD_ALIGN_PARAGRAPH.RIGHT,
+def add_paragraph(doc, text, style=None, size=10.5, color=DARK, align=WD_ALIGN_PARAGRAPH.LEFT,
                   space_after=6, bold=False, italic=False):
     p = doc.add_paragraph(style=style)
     p.paragraph_format.space_after = Pt(space_after)
@@ -155,7 +155,7 @@ def add_paragraph(doc, text, style=None, size=10.5, color=DARK, align=WD_ALIGN_P
 
 def add_heading(doc, text, level):
     p = doc.add_heading(text, level=level)
-    p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
     if level == 1:
         p.paragraph_format.page_break_before = True
         p.paragraph_format.space_before = Pt(0)
@@ -211,7 +211,7 @@ def add_table(doc, rows):
             else:
                 if r_idx % 2 == 0:
                     shade(cell, "F3F6FA")
-                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                p.alignment = WD_ALIGN_PARAGRAPH.LEFT
                 add_inline(p, text, size=8.3, color=DARK)
     # repeat header row
     tr = table.rows[0]._tr
@@ -229,7 +229,7 @@ def add_figure(doc, path, caption):
     run = p.add_run()
     run.add_picture(str(path), width=Inches(6.25))
     cap = doc.add_paragraph()
-    cap.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    cap.alignment = WD_ALIGN_PARAGRAPH.LEFT
     cap.paragraph_format.space_after = Pt(12)
     add_inline(cap, caption, size=8.3, color=GREY)
     for run in cap.runs:
@@ -264,12 +264,17 @@ def build():
         rPr.append(rFonts)
     for attr in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
         rFonts.set(qn(attr), "Arial")
+    lang = OxmlElement("w:lang")
+    lang.set(qn("w:val"), "en-US")
+    lang.set(qn("w:eastAsia"), "en-US")
+    lang.set(qn("w:bidi"), "ar-SA")
+    normal.element.get_or_add_rPr().append(lang)
 
     # Header / footer
     header = section.header
     hp = header.paragraphs[0]
-    hp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    r = hp.add_run("AI310 / CS361 — مشروع كوريدور الذكي")
+    hp.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    r = hp.add_run("AI310 / CS361 — Intelligent Quoridor Player")
     set_run_font(r, size=8, color=GREY)
     add_bottom_border(hp, color="C9D3DF", size=4)
 
@@ -285,26 +290,26 @@ def build():
         doc.add_paragraph()
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r = p.add_run("مشروع الذكاء الاصطناعي")
+    r = p.add_run("Artificial Intelligence Project")
     set_run_font(r, size=13, bold=True, color=ACCENT)
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_before = Pt(6)
-    r = p.add_run("لاعب كوريدور ذكي")
+    r = p.add_run("Intelligent Quoridor Player")
     set_run_font(r, size=30, bold=True, color=NAVY)
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_after = Pt(18)
-    r = p.add_run("Minimax  •  Alpha-Beta Pruning  •  تقنيات التقييم المعتمدة على بحث أقصر مسار")
+    r = p.add_run("Minimax  •  Alpha-Beta Pruning  •  Evaluation Based on Shortest-Path Search")
     set_run_font(r, size=11.5, color=GREY)
     add_horizontal_rule(doc)
 
     info = [
-        ("المادة", "AI310 / CS361 — الذكاء الاصطناعي"),
-        ("الفرقة", "[أدخل رقم الفرقة]"),
-        ("المستوى الدراسي", "[أدخل المستوى]"),
-        ("القسم / الشعبة", "[أدخل القسم]"),
-        ("التاريخ", "11 ديسمبر 2026"),
+        ("Course", "AI310 / CS361 — Artificial Intelligence"),
+        ("Section", "[Enter section number]"),
+        ("Academic level", "[Enter level]"),
+        ("Department", "[Enter department]"),
+        ("Date", "December 11, 2026"),
     ]
     for label, value in info:
         p = doc.add_paragraph()
@@ -319,28 +324,29 @@ def build():
         doc.add_paragraph()
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r = p.add_run("ملاحظة: يتضمن هذا التقرير أقسامًا محددة بأسماء أعضاء الفريق وأدوارهم؛ "
-                  "يرجى إكمالها قبل رفع الوثيقة، مع طباعة Cover Sheet المطلوب إحضاره يوم المناقشة.")
+    r = p.add_run("Note: this report contains placeholders for the team members' names and roles; "
+                  "complete them before uploading the document, and print the cover sheet "
+                  "required for the discussion session.")
     set_run_font(r, size=8.5, color=GREY, italic=True)
 
     doc.add_page_break()
 
     # ---------------- table of contents
     p = doc.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    r = p.add_run("جدول المحتويات")
+    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    r = p.add_run("Table of Contents")
     set_run_font(r, size=18, bold=True, color=NAVY)
     add_horizontal_rule(doc)
     toc = [
-        ("1.", "مقدمة ونظرة عامة على المشروع"),
-        ("2.", "مراجعة الأدبيات"),
-        ("3.", "الحل المقترح وتصميم النظام"),
-        ("4.", "الخوارزميات المنفذة"),
-        ("5.", "التجارب والنتائج"),
-        ("6.", "التحليل والمناقشة"),
-        ("7.", "الخاتمة والعمل المستقبلي"),
-        ("8.", "المراجع"),
-        ("9.", "الملحقات"),
+        ("1.", "Introduction and Project Overview"),
+        ("2.", "Literature Review"),
+        ("3.", "Proposed Solution and System Design"),
+        ("4.", "Implemented Algorithms"),
+        ("5.", "Experiments and Results"),
+        ("6.", "Analysis and Discussion"),
+        ("7.", "Conclusion and Future Work"),
+        ("8.", "References"),
+        ("9.", "Appendices"),
     ]
     for num, title in toc:
         p = doc.add_paragraph()
@@ -475,10 +481,10 @@ def build():
         text = " ".join(para_lines)
         add_paragraph(doc, text)
 
-    doc.core_properties.title = "مشروع الذكاء الاصطناعي — لاعب كوريدور ذكي"
+    doc.core_properties.title = "Intelligent Quoridor Player — Project Report"
     doc.core_properties.subject = "AI310 / CS361 — Project Report"
-    doc.core_properties.author = "[أسماء الفريق]"
-    doc.core_properties.comments = "تقرير مشروع الذكاء الاصطناعي"
+    doc.core_properties.author = "[Team members]"
+    doc.core_properties.comments = "AI310 / CS361 project report"
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     doc.save(OUT)
