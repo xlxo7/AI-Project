@@ -195,6 +195,10 @@ where M is the number of legal pawn moves (including jumps and diagonal sidestep
 
 The wall weight was doubled to 0.15 to test the sensitivity of the evaluation to this feature; the intention is not to claim that H3 is necessarily better.
 
+**H4 — Strict shortest-path mode (interactive play):**
+
+This variant is used by the game when it is played against the computer. It returns the negative of the AI's own shortest-path length (so every step saved increases the value), with a very small coefficient on the opponent's distance used only to break ties between routes of equal length. The effect is that the pawn follows the route that minimises its own distance and avoids side detours unless they are exactly as long; the opponent's reply is still searched, so a shorter route that walks into an imminent capture is not automatically preferred when both routes have the same length. The tournament in Section 5.4 compared H1, H2 and H3; H4 was not part of that comparison because its purpose is playability rather than feature weighting.
+
 ### 4.5 Shortest-Path Search
 
 `shortest_path_cells` and `shortest_path` are both built on BFS. The search starts at the pawn's square, expands to adjacent cells that are not blocked by a wall, and stops at the first cell that reaches the goal row. The functions return either the path itself (a list of cells) or the number of hops, and `None` when the goal row is unreachable. Because the path is reconstructed once, the wall test can later determine which edges lie on the current route without scanning the whole board for every candidate.
