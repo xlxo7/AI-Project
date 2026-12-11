@@ -30,18 +30,21 @@ class Renderer:
         row, col = position
         x = OFFSET_X + SQUARE_SIZE * col
         y = OFFSET_Y + SQUARE_SIZE * row
-        width, height = 0, 0
-        
+
+        # One solid bar centred on the blocked edge. It spans the shared edge of
+        # the two cells it separates, so it touches the side of both squares
+        # while staying entirely on the gridline between them.
         if orientation.lower() == 'h':
             width = WALL_LENGTH * SQUARE_SIZE
             height = WALL_THICKNESS
-            y += SQUARE_SIZE - WALL_THICKNESS // 2
+            center = OFFSET_Y + (row + 1) * SQUARE_SIZE
+            rect = pygame.Rect(x, center - height // 2, width, height)
         else:
             width = WALL_THICKNESS
             height = WALL_LENGTH * SQUARE_SIZE
-            x += SQUARE_SIZE - WALL_THICKNESS // 2
-            
-        rect = pygame.Rect(x, y , width, height)
+            center = OFFSET_X + (col + 1) * SQUARE_SIZE
+            rect = pygame.Rect(center - width // 2, y, width, height)
+
         pygame.draw.rect(self.window, color, rect)
         
     def draw_walls(self, board):

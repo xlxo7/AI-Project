@@ -212,6 +212,12 @@ class GameState:
             # Same path term with a stronger weight on wall resources.
             return distance_score + 0.15 * wall_score
 
+        if heuristic == "shortest":
+            # Pure shortest-path mode used by the interactive game: the pawn
+            # follows the route that minimises its own distance, with the
+            # opponent's distance only as a tiny tie-breaker.
+            return -AI_distance + 0.001 * opponent_distance
+
         raise ValueError(f"Unknown heuristic: {heuristic}")
 
     @staticmethod

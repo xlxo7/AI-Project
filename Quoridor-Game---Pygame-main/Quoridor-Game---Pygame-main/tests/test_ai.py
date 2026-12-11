@@ -22,14 +22,14 @@ class AITest(unittest.TestCase):
 
     def test_all_heuristics_return_finite_scores(self):
         state = GameState()
-        for heuristic in ('path', 'mobility', 'wall'):
+        for heuristic in ('path', 'mobility', 'wall', 'shortest'):
             score = state.evaluate(True, heuristic)
             self.assertFalse(score != score)  # not NaN
             self.assertNotEqual(score, float('inf'))
             self.assertNotEqual(score, float('-inf'))
 
     def test_ai_returns_a_legal_action(self):
-        for heuristic in ('path', 'mobility', 'wall'):
+        for heuristic in ('path', 'mobility', 'wall', 'shortest'):
             state = GameState()
             action = AIAgent(state, depth=1, heuristic=heuristic).get_best_action(True)
             self.assertIsNotNone(action)
