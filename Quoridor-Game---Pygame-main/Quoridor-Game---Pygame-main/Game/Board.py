@@ -1,11 +1,33 @@
 from constants import *
 from utils_functions import *
 
+
 class Board:
     
     def __init__(self):
         self.h_walls = set()
         self.v_walls = set()
+        self._neighbors = self._build_neighbor_table()
+    
+    def _build_neighbor_table(self):
+        # For each cell store (neighbor, horizontal_wall_coordinate,
+        # vertical_wall_coordinate). Exactly one of the two wall coordinates
+        # is relevant for a given neighbor; None means the edge is not blocked
+        # by that wall orientation.
+        table = {}
+        for row in range(GRID_ROW):
+            for col in range(GRID_COL):
+                entries = []
+                if row + 1 < GRID_ROW:
+                    entries.append(((row + 1, col), (row, col), None))
+                if row - 1 >= 0:
+                    entries.append(((row - 1, col), (row - 1, col), None))
+                if col + 1 < GRID_COL:
+                    entries.append(((row, col + 1), None, (row, col)))
+                if col - 1 >= 0:
+                    entries.append(((row, col - 1), None, (row, col - 1)))
+                table[(row, col)] = entries
+        return table
     
     def total_walls_count(self):
         return len(self.v_walls) + len(self.h_walls)
@@ -23,7 +45,7 @@ class Board:
             return False
         
         # Check boundaries
-        if position == None or orientation not in ('v', 'h'):
+        if position is None or orientation not in ('v', 'h'):
             return False
         
         row, col = position
@@ -63,16 +85,19 @@ class Board:
         
         
     def has_wall_in_between(self, current_position, new_position):
-        n_row, n_col = new_position
         c_row, c_col = current_position
+        n_row, n_col = new_position
 
         if n_row != c_row:
-            min_row = min(n_row, c_row)
-            return (min_row, n_col) in self.h_walls or (min_row, n_col - 1) in self.h_walls
+            # A horizontal wall at (r, c) separates (r, c) from (r + 1, c).
+            wall_row = min(n_row, c_row)
+            return (wall_row, c_col) in self.h_walls
 
         if n_col != c_col:
-            min_col = min(n_col, c_col)
-            return (n_row, min_col) in self.v_walls or (n_row - 1, min_col) in self.v_walls
+            # A vertical wall at (r, c) separates (r, c) from (r, c + 1).
+            wall_col = min(n_col, c_col)
+            return (c_row, wall_col) in self.v_walls
+
         return False
     
     def get_legal_moves(self, current_position, opponent_position):
@@ -85,32 +110,35 @@ class Board:
             
             
             if position == opponent_position:
-                jumping_position = get_straight_jumping_position(
-                    current_position, opponent_position
-                )
+                # Jumping over the opponent is only possible when there is no
+                # wall between the two pawns and the landing square is free.
+                if not self.has_wall_in_between(current_position, opponent_position):
+                    jumping_position = get_straight_jumping_position(
+                        current_position, opponent_position
+                    )
 
-                if (is_inside_board(jumping_position) and not self.has_wall_in_between(opponent_position, jumping_position)):
-                    moves.append(jumping_position)
+                    if (is_inside_board(jumping_position) and not self.has_wall_in_between(opponent_position, jumping_position)):
+                        moves.append(jumping_position)
+                        continue
 
+                o_row, o_col = opponent_position
+
+                if current_position[0] == opponent_position[0]:
+                    diagonal_positions = [
+                        (o_row + 1, o_col),
+                        (o_row - 1, o_col)
+                    ]
                 else:
-                    o_row, o_col = opponent_position
+                    diagonal_positions = [
+                        (o_row, o_col + 1),
+                        (o_row, o_col - 1)
+                    ]
 
-                    if current_position[0] == opponent_position[0]:
-                        diagonal_positions = [
-                            (o_row + 1, o_col),
-                            (o_row - 1, o_col)
-                        ]
-                    else:
-                        diagonal_positions = [
-                            (o_row, o_col + 1),
-                            (o_row, o_col - 1)
-                        ]
+                for diagonal in diagonal_positions:
+                    if not is_inside_board(diagonal) or diagonal == current_position or self.has_wall_in_between(opponent_position, diagonal):
+                        continue
 
-                    for diagonal in diagonal_positions:
-                        if not is_inside_board(diagonal) or diagonal == current_position or self.has_wall_in_between(opponent_position, diagonal):
-                            continue
-
-                        moves.append(diagonal)
+                    moves.append(diagonal)
                 continue
             moves.append(position)
         return moves
@@ -120,10 +148,9 @@ class Board:
     
     def get_neighbors(self, position):
         neighbors = []
-        
-        for pos in get_orthogonal_positions(position):
-            if not is_inside_board(pos) or self.has_wall_in_between(position, pos):
+
+        for neighbor, h_wall, v_wall in self._neighbors[position]:
+            if h_wall in self.h_walls or v_wall in self.v_walls:
                 continue
-            
-            neighbors.append(pos)
+            neighbors.append(neighbor)
         return neighbors
