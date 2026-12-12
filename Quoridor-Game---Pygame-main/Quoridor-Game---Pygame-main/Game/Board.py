@@ -84,19 +84,27 @@ class Board:
             self.v_walls.discard(position)
         
         
+    def _horizontal_edge_blocked(self, row, col):
+        # A horizontal wall at (r, c) spans two cell widths, so it blocks the
+        # edge under (r, c) and the edge under (r, c + 1).
+        return (row, col) in self.h_walls or (row, col - 1) in self.h_walls
+
+    def _vertical_edge_blocked(self, row, col):
+        # A vertical wall at (r, c) spans two cell heights, so it blocks the
+        # edge right of (r, c) and the edge right of (r + 1, c).
+        return (row, col) in self.v_walls or (row - 1, col) in self.v_walls
+
     def has_wall_in_between(self, current_position, new_position):
         c_row, c_col = current_position
         n_row, n_col = new_position
 
         if n_row != c_row:
-            # A horizontal wall at (r, c) separates (r, c) from (r + 1, c).
             wall_row = min(n_row, c_row)
-            return (wall_row, c_col) in self.h_walls
+            return self._horizontal_edge_blocked(wall_row, c_col)
 
         if n_col != c_col:
-            # A vertical wall at (r, c) separates (r, c) from (r, c + 1).
             wall_col = min(n_col, c_col)
-            return (c_row, wall_col) in self.v_walls
+            return self._vertical_edge_blocked(c_row, wall_col)
 
         return False
     

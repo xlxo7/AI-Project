@@ -111,14 +111,16 @@ class GameState:
                     if not self.board.is_wall_legal(position, orientation):
                         continue
 
-                    edge = self._wall_edge(position, orientation)
+                    edges = self._wall_edges(position, orientation)
+                    hits_current = bool(edges & current_edges)
+                    hits_next = bool(edges & next_edges)
 
-                    if edge in current_edges and self._wall_traps_player(current_player, position, orientation):
+                    if hits_current and self._wall_traps_player(current_player, position, orientation):
                         continue
-                    if edge in next_edges and self._wall_traps_player(next_player, position, orientation):
+                    if hits_next and self._wall_traps_player(next_player, position, orientation):
                         continue
 
-                    if edge in next_edges:
+                    if hits_next:
                         # Walls that cut off the opponent's current route are
                         # promising moves; trying them first tightens the
                         # alpha-beta window.
@@ -227,11 +229,18 @@ class GameState:
         return {frozenset((path[index], path[index + 1])) for index in range(len(path) - 1)}
 
     @staticmethod
-    def _wall_edge(position, orientation):
+    def _wall_edges(position, orientation):
+        """Both cell edges sealed by a wall (a wall spans two cell widths)."""
         row, col = position
         if orientation == 'h':
-            return frozenset(((row, col), (row + 1, col)))
-        return frozenset(((row, col), (row, col + 1)))
+            return {
+                frozenset(((row, col), (row + 1, col))),
+                frozenset(((row, col + 1), (row + 1, col + 1))),
+            }
+        return {
+            frozenset(((row, col), (row, col + 1))),
+            frozenset(((row + 1, col), (row + 1, col + 1))),
+        }
 
     def _player_trapped(self, player):
         return shortest_path(self.board, player.get_position(), player.goal_row) is None
