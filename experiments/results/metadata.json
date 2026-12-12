@@ -1,0 +1,28 @@
+{
+  "start_utc": "2026-12-12T12:11:29.246207+00:00",
+  "system": "Linux",
+  "architecture": "x86_64",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+  "logical_cpus": 2,
+  "python": "3.13.18",
+  "implementation": "CPython",
+  "seeds": 12,
+  "repeats": 4,
+  "max_plies": 100,
+  "timer": "time.perf_counter_ns",
+  "algorithms": [
+    "minimax",
+    "alpha_beta"
+  ],
+  "heuristics": [
+    "path",
+    "mobility",
+    "wall",
+    "shortest"
+  ],
+  "engine_sha256": "9c8cb45f2c24035d4cc5f2f1fde1b52b58e7860484756145dcf443aa20a980ed",
+  "end_utc": "2026-12-12T12:14:18.096132+00:00",
+  "decisions": 8734,
+  "games": 168,
+  "search_calls": 256
+}

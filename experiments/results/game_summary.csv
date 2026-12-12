@@ -1,0 +1,7 @@
+experiment,agent,games,wins,losses,draws,win_pct,mean_own_walls,mean_plies,decisions,median_ms,mean_ms
+heuristic,path,72,42,30,0,58.33,6.958,52.222,1883,9.8349,12.5697
+heuristic,mobility,72,32,40,0,44.44,8.056,51.139,1839,12.1947,14.3208
+heuristic,wall,72,42,30,0,58.33,6.958,52.222,1883,10.1824,12.6669
+heuristic,shortest,72,28,44,0,38.89,5.792,46.806,1681,11.8186,18.2325
+depth,1,24,12,12,0,50.0,4.792,60.333,724,3.9953,3.9112
+depth,2,24,12,12,0,50.0,7.917,60.333,724,8.44,9.5941

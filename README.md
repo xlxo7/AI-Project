@@ -1,74 +1,77 @@
-# Intelligent Quoridor Player (Minimax + Alpha-Beta)
+# Intelligent Quoridor Player (Minimax + Alpha-Beta + Heuristic Evaluation)
 
-A 9×9 Quoridor implementation in Python with a Pygame interface and an AI opponent that combines Minimax search with Alpha-Beta pruning and an evaluation function built on a shortest-path (BFS) search for both pawns, under a strict no-trapping rule.
+A 9×9 Quoridor implementation in Python and Pygame with an AI opponent that combines Minimax search with Alpha-Beta pruning and a heuristic evaluation function built on a BFS shortest-path search for both pawns, under a strict no-trapping rule.
 
 ## Features
 
 - Play against the computer or between two players on the same machine.
 - Highlighting of legal moves and a wall preview (green = legal, red = illegal) before committing.
 - Full implementation of the jump rule and the diagonal sidestep fallback.
-- A no-trapping check on every wall placement, backed by path search.
-- Win screen with a restart button.
-- A unit-test suite under `tests/`.
+- A strict no-trapping check on every wall placement, backed by BFS.
+- A start screen (mode, names, colour) and a winner screen with a restart button.
+- Four evaluation heuristics (`path`, `mobility`, `wall`, `shortest`) with Alpha-Beta pruning and root-window search, measured in `experiments/results/`.
+- A unit-test suite under `tests/` (41 tests).
 
 ## Project layout
 
 ```
-Quoridor-Game---Pygame-main/
-├── main.py                 # main game loop
-├── constants.py            # board size and colour constants
-├── utils_functions.py      # coordinate conversion and game factory
-├── Game/
-│   ├── Board.py            # walls and legal-move generation
-│   ├── GameState.py        # rules and state transitions
-│   ├── Player.py           # pawn and wall budget
-│   └── pathfinding.py      # BFS and shortest path
-├── AI/
-│   ├── AIAgent.py          # root-level move selection
-│   ├── alpha_beta.py       # pruned negamax search
-│   └── minimax.py          # plain Minimax baseline
-├── UI/
-│   ├── Renderer.py         # board, walls, previews and panels
-│   └── StartScreen.py      # mode selection screen
-├── tests/                  # unit tests (18 tests)
-├── experiments/            # AI-vs-AI experiment driver and raw results
-└── docs/                   # report (Markdown, DOCX, HTML), figures, build scripts
+AI-Project/
+├── main.py                   # main game loop (CLI flags: --depth, --heuristic)
+├── constants.py              # board size and colours
+├── utils_functions.py        # coordinate conversion and game factory
+├── Game/                     # game engine (Board, GameState, Player, pathfinding)
+├── AI/                        # AIAgent, alpha_beta, minimax, search_support
+├── UI/                        # Renderer and StartScreen (original colours/design preserved)
+├── tests/                     # unit tests (41 tests)
+├── experiments/               # AI-vs-AI driver and verified raw results
+├── docs/                      # report (Markdown/DOCX/HTML), literature review, cover sheet
+└── requirements.txt
 ```
 
-## Running the game
-
-Create a virtual environment and install Pygame:
+## Setup and running
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate        # Linux / macOS
-# .venv\Scripts\activate         # Windows
-pip install pygame
-python Quoridor-Game---Pygame-main/Quoridor-Game---Pygame-main/main.py
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+# optional: python main.py --depth 2 --heuristic path
 ```
 
-The game also runs directly from inside its package folder once Pygame is installed.
+The first turn is from the human side; after the first reply the screen remains usable while the AI searches in the background.
 
 ## Tests
 
 ```bash
-cd Quoridor-Game---Pygame-main/Quoridor-Game---Pygame-main
-python -m unittest discover -s tests
+python -m unittest discover -s tests -v
 ```
+
+All 41 tests pass. The window tests additionally pass under `SDL_VIDEODRIVER=x11 xvfb-run -a python -m unittest tests.test_window -v`.
 
 ## Experiments
 
-The AI-versus-AI experiment driver lives in `experiments/run_experiments.py`, with raw results in `experiments/results/`. See `experiments/README.md` for the available modes and flags.
+```bash
+# Reproduce the committed measurements (uses the same code, writes to a new folder)
+python experiments/run_experiments.py --output experiments/rerun --seeds 12 --repeats 4 --max-plies 100
+
+# The committed measurements live in experiments/results/ (CSV/JSON).
+```
+
+See `experiments/README.md` for the protocol and the recorded metadata.
 
 ## Documentation
 
-All project documentation is in English and lives in `docs/`:
+- `docs/report.md` — Markdown source of the final report.
+- `docs/Quoridor_Project_Report.docx` / `docs/Quoridor_Project_Report.html` — formatted report (Word + HTML preview).
+- `docs/Literature_Review.md` / `docs/Literature_Review.docx` — six reviewed studies.
+- `docs/Cover_Sheet.docx` — print and bring to the discussion session.
+- `docs/Discussion_Guide.md` — talking points for the session.
+- `docs/figures/` — diagrams and charts generated from the experiment results.
 
-- `docs/Quoridor_Project_Report.docx` — formatted report for submission (Word).
-- `docs/Quoridor_Project_Report.html` — the same report rendered as a single self-contained HTML page (figures embedded).
-- `docs/report.md` — Markdown source of the report.
-- `docs/Cover_Sheet.docx` — the one-page cover sheet to print and bring to the discussion session.
-- `docs/build_report.py`, `docs/build_cover.py`, `docs/build_html_preview.py` — build scripts for the three formats above.
-- `docs/make_figures.py` — regenerates the nine figures with matplotlib.
+Team member names, student IDs, level, department and per-member roles are placeholders; they must be filled in before submission. The codebase is not marked final until the instructor's required cover sheet and report fields are completed.
 
-Team member names, student IDs, level, department and per-member roles are still placeholders in `report.md` (section 9.1) and on the cover sheet; they must be filled in before submission.
+## Uploading to GitHub
+
+The repository should not be uploaded to `main`. The working branch is `fix/quoridor-checked`; after review, open a pull request to `main` or push the branch (`git push origin fix/quoridor-checked`) and discuss from there.
+
+The original repositories (`xlxo7/AI-Project` and `xlxo7/Quoridor-Game`) are unchanged. Do not push to `main` or delete or rename the original files.
